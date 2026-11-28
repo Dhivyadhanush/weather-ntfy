@@ -5,7 +5,13 @@ import { fileURLToPath } from 'node:url';
 import { Store } from './src/store.js';
 import { Monitor } from './src/monitor.js';
 import { normalizeConfig } from './src/config.js';
-import { apiTokenOk, authConfigError, basicAuthOk, sameOriginOk } from './src/security.js';
+import {
+  apiTokenOk,
+  authConfigError,
+  basicAuthOk,
+  sameOriginOk,
+  securityHeaders,
+} from './src/security.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -41,6 +47,7 @@ const MIME = {
 function sendJson(res, status, payload) {
   const body = JSON.stringify(payload);
   res.writeHead(status, {
+    ...securityHeaders,
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
     'Content-Length': Buffer.byteLength(body),
@@ -145,6 +152,7 @@ async function serveStatic(req, res, pathname) {
   try {
     const file = await readFile(filePath);
     res.writeHead(200, {
+      ...securityHeaders,
       'Content-Type': MIME[path.extname(filePath).toLowerCase()] ?? 'application/octet-stream',
       'Cache-Control': 'no-cache',
     });
@@ -155,8 +163,10 @@ async function serveStatic(req, res, pathname) {
 }
 
 const server = http.createServer(async (req, res) => {
+  // Defaults for every response, including early 401/403/404 paths that do
+  // not go through sendJson or serveStatic (both set the same values).
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Referrer-Policy', 'no-referrer');
+  for (const [name, value] of Object.entries(securityHeaders)) res.setHeader(name, value);
 
   const url = new URL(req.url, `http://${req.headers.host ?? 'localhost'}`);
   const { pathname } = url;

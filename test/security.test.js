@@ -5,6 +5,7 @@ import {
   authConfigError,
   basicAuthOk,
   sameOriginOk,
+  securityHeaders,
 } from '../src/security.js';
 
 const USER = 'alice';
@@ -86,4 +87,25 @@ test('sameOriginOk rejects cross-site requests', () => {
     }),
     false,
   );
+});
+
+test('securityHeaders block framing and restrict resource loading to self', () => {
+  assert.equal(
+    securityHeaders['Content-Security-Policy'],
+    "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+  );
+  assert.equal(securityHeaders['X-Frame-Options'], 'DENY');
+  assert.equal(securityHeaders['Referrer-Policy'], 'no-referrer');
+  assert.ok(Object.isFrozen(securityHeaders));
+});
+
+test('security CSP permits inline styles but never inline or eval scripts', () => {
+  const csp = securityHeaders['Content-Security-Policy'];
+  const directives = csp.split(';').map((part) => part.trim());
+  assert.ok(directives.includes("style-src 'self' 'unsafe-inline'"));
+  assert.ok(directives.includes("script-src 'self'"));
+  assert.ok(!directives.some((part) => /^script-src\b.*(unsafe-inline|unsafe-eval)/.test(part)));
+  assert.ok(directives.includes("frame-ancestors 'none'"));
+  assert.ok(directives.includes("base-uri 'none'"));
+  assert.ok(directives.includes("form-action 'self'"));
 });

@@ -1,5 +1,17 @@
 import crypto from 'node:crypto';
 
+/**
+ * Response hardening shared by the JSON and static-file paths.
+ * X-Content-Type-Options is set once for every response in the server request
+ * handler, so it is intentionally not repeated here.
+ */
+export const securityHeaders = Object.freeze({
+  'Content-Security-Policy':
+    "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'no-referrer',
+});
+
 /** Compares two strings in constant time. Lengths are compared first, as required by timingSafeEqual. */
 function safeEqual(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string') return false;
