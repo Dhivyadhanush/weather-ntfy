@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { Store } from './src/store.js';
 import { Monitor } from './src/monitor.js';
 import { normalizeConfig } from './src/config.js';
+import { apiTokenOk, authConfigError, basicAuthOk, sameOriginOk } from './src/security.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -14,6 +15,13 @@ const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : pat
 const DASHBOARD_USER = process.env.DASHBOARD_USER || '';
 const DASHBOARD_PASS = process.env.DASHBOARD_PASS || '';
 const WEATHER_API_TOKEN = process.env.WEATHER_API_TOKEN || '';
+const AUTH_ENABLED = Boolean(DASHBOARD_USER && DASHBOARD_PASS);
+
+const authError = authConfigError(DASHBOARD_USER, DASHBOARD_PASS);
+if (authError) {
+  console.error(`Configuration error: ${authError}`);
+  process.exit(1);
+}
 
 const store = new Store(DATA_DIR);
 await store.init();
@@ -67,7 +75,7 @@ function snapshot() {
       version: '1.0.0',
       source: 'Open-Meteo (no API key)',
       cooldownDefault: 24,
-      authEnabled: Boolean(DASHBOARD_USER && DASHBOARD_PASS),
+      authEnabled: AUTH_ENABLED,
       locationApiEnabled: Boolean(WEATHER_API_TOKEN),
     },
   };
@@ -80,28 +88,6 @@ function publicConfig() {
   config.ntfy.token = '';
   config.ntfy.tokenSet = tokenSet;
   return config;
-}
-
-function isAuthorized(req) {
-  if (!DASHBOARD_USER || !DASHBOARD_PASS) return true;
-  const match = /^Basic\s+(.+)$/i.exec(req.headers.authorization ?? '');
-  if (!match) return false;
-  const decoded = Buffer.from(match[1], 'base64').toString('utf8');
-  const separator = decoded.indexOf(':');
-  if (separator < 0) return false;
-  return (
-    decoded.slice(0, separator) === DASHBOARD_USER &&
-    decoded.slice(separator + 1) === DASHBOARD_PASS
-  );
-}
-
-/** Dedicated token for the location API (iPhone Shortcuts, scripts, etc.). */
-function hasApiToken(req) {
-  if (!WEATHER_API_TOKEN) return false;
-  const direct = req.headers['x-weather-token'] ?? req.headers['x-api-key'];
-  if (typeof direct === 'string' && direct === WEATHER_API_TOKEN) return true;
-  const bearer = /^Bearer\s+(.+)$/i.exec(req.headers.authorization ?? '');
-  return Boolean(bearer && bearer[1] === WEATHER_API_TOKEN);
 }
 
 const geocodeCache = new Map();
@@ -169,17 +155,31 @@ async function serveStatic(req, res, pathname) {
 }
 
 const server = http.createServer(async (req, res) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+
   const url = new URL(req.url, `http://${req.headers.host ?? 'localhost'}`);
   const { pathname } = url;
 
-  const apiTokenAllowed = pathname === '/api/location' && hasApiToken(req);
-  if (pathname !== '/api/health' && !isAuthorized(req) && !apiTokenAllowed) {
+  const apiTokenAllowed =
+    pathname === '/api/location' && apiTokenOk(req.headers, WEATHER_API_TOKEN);
+  const authorized = AUTH_ENABLED
+    ? basicAuthOk(req.headers.authorization, DASHBOARD_USER, DASHBOARD_PASS)
+    : true;
+  if (pathname !== '/api/health' && !authorized && !apiTokenAllowed) {
     res.writeHead(401, {
       'WWW-Authenticate': 'Basic realm="Weather ntfy", charset="UTF-8"',
       'Content-Type': 'text/plain; charset=utf-8',
     });
     res.end('Authentication required');
     return;
+  }
+
+  // CSRF guard: block cross-site browser writes, and any cross-site access to
+  // /api/location (which mutates even on GET). Header-less scripts still work.
+  const mutatingMethod = ['PUT', 'POST', 'DELETE'].includes(req.method);
+  if ((mutatingMethod || pathname === '/api/location') && !sameOriginOk(req.headers)) {
+    return sendJson(res, 403, { ok: false, error: 'Cross-origin request blocked' });
   }
 
   try {
