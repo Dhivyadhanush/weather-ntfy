@@ -100,46 +100,111 @@ function publicConfig() {
 const geocodeCache = new Map();
 const GEOCODE_TTL_MS = 6 * 3_600_000;
 
+function cacheGeocode(key, results) {
+  if (geocodeCache.size > 100) {
+    geocodeCache.delete(geocodeCache.keys().next().value);
+  }
+  geocodeCache.set(key, { at: Date.now(), results });
+}
+
+async function geocodeOpenMeteo(query) {
+  const params = new URLSearchParams({ name: query, count: '8', language: 'en', format: 'json' });
+  const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?${params}`, {
+    signal: AbortSignal.timeout(8_000),
+    headers: { 'User-Agent': 'weather-ntfy/1.0' },
+  });
+  if (!res.ok) throw new Error(`Geocoding responded ${res.status}`);
+  const data = await res.json();
+  return (data.results ?? []).map((r) => ({
+    name: [r.name, r.admin1, r.country].filter(Boolean).join(', '),
+    shortName: r.name,
+    admin1: r.admin1 ?? '',
+    country: r.country ?? '',
+    latitude: r.latitude,
+    longitude: r.longitude,
+    timezone: r.timezone ?? 'auto',
+    population: r.population ?? 0,
+  }));
+}
+
+/** OpenStreetMap fallback for localities Open-Meteo does not index. */
+async function geocodeNominatim(query) {
+  const params = new URLSearchParams({
+    q: query,
+    format: 'jsonv2',
+    limit: '8',
+    addressdetails: '1',
+  });
+  const res = await fetch(`https://nominatim.openstreetmap.org/search?${params}`, {
+    signal: AbortSignal.timeout(8_000),
+    headers: {
+      'User-Agent': 'weather-ntfy/1.0 (+https://github.com/Dhivyadhanush/weather-ntfy)',
+      Accept: 'application/json',
+    },
+  });
+  if (!res.ok) throw new Error(`Nominatim responded ${res.status}`);
+  const data = await res.json();
+  if (!Array.isArray(data)) return [];
+
+  return data
+    .map((r) => {
+      const address = r.address ?? {};
+      const locality = r.name || String(r.display_name ?? query).split(',')[0].trim();
+      const city = address.city || address.town || address.village || address.suburb || '';
+      const parts = [locality, city, address.state, address.country].filter(Boolean);
+      return {
+        name: [...new Set(parts)].join(', '),
+        shortName: locality,
+        admin1: address.state ?? '',
+        country: address.country ?? '',
+        latitude: Number(r.lat),
+        longitude: Number(r.lon),
+        timezone: 'auto',
+        population: 0,
+      };
+    })
+    .filter((r) => Number.isFinite(r.latitude) && Number.isFinite(r.longitude));
+}
+
 async function geocode(query) {
   const key = query.trim().toLowerCase();
   const cached = geocodeCache.get(key);
   if (cached && Date.now() - cached.at < GEOCODE_TTL_MS) return cached.results;
 
-  const params = new URLSearchParams({ name: query, count: '8', language: 'en', format: 'json' });
   let lastError;
+  let openMeteoOk = false;
+  let results = [];
 
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
-      const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?${params}`, {
-        signal: AbortSignal.timeout(8_000),
-        headers: { 'User-Agent': 'weather-ntfy/1.0' },
-      });
-      if (!res.ok) throw new Error(`Geocoding responded ${res.status}`);
-      const data = await res.json();
-      const results = (data.results ?? []).map((r) => ({
-        name: [r.name, r.admin1, r.country].filter(Boolean).join(', '),
-        shortName: r.name,
-        admin1: r.admin1 ?? '',
-        country: r.country ?? '',
-        latitude: r.latitude,
-        longitude: r.longitude,
-        timezone: r.timezone ?? 'auto',
-        population: r.population ?? 0,
-      }));
-
-      if (geocodeCache.size > 100) {
-        geocodeCache.delete(geocodeCache.keys().next().value);
-      }
-      geocodeCache.set(key, { at: Date.now(), results });
-      return results;
+      results = await geocodeOpenMeteo(query);
+      openMeteoOk = true;
+      if (results.length) break;
     } catch (err) {
       lastError = err;
       if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
     }
   }
 
-  const reason = lastError instanceof Error ? lastError.message : String(lastError);
-  throw new Error(`Geocoding temporarily unavailable: ${reason}`);
+  if (!results.length) {
+    try {
+      results = await geocodeNominatim(query);
+    } catch (err) {
+      if (!openMeteoOk) lastError = lastError ?? err;
+    }
+  }
+
+  if (results.length) {
+    cacheGeocode(key, results);
+    return results;
+  }
+
+  if (!openMeteoOk && lastError) {
+    const reason = lastError instanceof Error ? lastError.message : String(lastError);
+    throw new Error(`Geocoding temporarily unavailable: ${reason}`);
+  }
+
+  return [];
 }
 
 async function serveStatic(req, res, pathname) {

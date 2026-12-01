@@ -64,7 +64,9 @@ npm start
 
 Open <http://127.0.0.1:4321> and:
 
-1. Search for your location and select it.
+1. Search for your location and select it. Search uses Open-Meteo geocoding with an
+   OpenStreetMap/Nominatim fallback for localities Open-Meteo does not index (for
+   example Thoraipakkam).
 2. Enter an ntfy **topic** (any unique name, e.g. `my-weather-7f3a`).
 3. Leave **Dry run** on and press **Check now** to preview.
 4. Subscribe to the same topic in the ntfy app, then turn **Dry run** off and save.
