@@ -94,9 +94,13 @@
                 </label>
                 <div class="rule-text">
                   <strong>🌧️ Rain</strong>
-                  <span>Notify when rain chance is at least</span>
+                  <span>Chance and expected amount</span>
                 </div>
-                <div class="rule-field"><input id="rainThreshold" type="number" min="1" max="100" step="1" /> <span>%</span></div>
+                <div class="rule-field">
+                  <input id="rainThreshold" type="number" min="1" max="100" step="1" title="Minimum rain chance %" /> <span>%</span>
+                  <span>·</span>
+                  <input id="rainMinMm" type="number" min="0" max="50" step="0.5" title="Minimum expected rain in mm" /> <span>mm</span>
+                </div>
               </div>
 
               <div class="rule" data-rule="wind">
@@ -120,7 +124,7 @@
                   <strong>☀️ Sunny</strong>
                   <span>Clear skies during the day</span>
                 </div>
-                <div class="rule-field rule-static">≤ 20% cloud</div>
+                <div class="rule-field"><input id="sunnyMaxCloud" type="number" min="0" max="100" step="1" title="Maximum cloud cover %" /> <span>% cloud</span></div>
               </div>
 
               <div class="rule" data-rule="cloudy">

@@ -16,10 +16,10 @@ export const DEFAULT_CONFIG = {
     minPriority: 0,
   },
   alerts: {
-    rain: { enabled: true, threshold: 80 },
+    rain: { enabled: true, threshold: 80, minMm: 0 },
     snow: { enabled: true },
     wind: { enabled: true, gustKmh: 40 },
-    sunny: { enabled: true },
+    sunny: { enabled: true, maxCloud: 20 },
     cloudy: { enabled: true },
     heat: { enabled: false, tempC: 35 },
     cold: { enabled: false, tempC: 2 },
@@ -104,6 +104,7 @@ export function normalizeConfig(input, prev = DEFAULT_CONFIG) {
       base.alerts.rain = {
         enabled: bool(a.rain.enabled, base.alerts.rain.enabled),
         threshold: num(a.rain.threshold, base.alerts.rain.threshold, 1, 100),
+        minMm: num(a.rain.minMm, base.alerts.rain.minMm ?? 0, 0, 50),
       };
     }
     if (a.snow) {
@@ -116,7 +117,10 @@ export function normalizeConfig(input, prev = DEFAULT_CONFIG) {
       };
     }
     if (a.sunny) {
-      base.alerts.sunny = { enabled: bool(a.sunny.enabled, base.alerts.sunny.enabled) };
+      base.alerts.sunny = {
+        enabled: bool(a.sunny.enabled, base.alerts.sunny.enabled),
+        maxCloud: num(a.sunny.maxCloud, base.alerts.sunny.maxCloud ?? 20, 0, 100),
+      };
     }
     if (a.cloudy) {
       base.alerts.cloudy = { enabled: bool(a.cloudy.enabled, base.alerts.cloudy.enabled) };
@@ -196,6 +200,12 @@ export function configFromEnv(env = process.env, base = DEFAULT_CONFIG) {
   }
   if (env.WEATHER_RAIN_THRESHOLD) {
     config.alerts.rain.threshold = Number(env.WEATHER_RAIN_THRESHOLD);
+  }
+  if (env.WEATHER_RAIN_MIN_MM) {
+    config.alerts.rain.minMm = Number(env.WEATHER_RAIN_MIN_MM);
+  }
+  if (env.WEATHER_SUNNY_MAX_CLOUD) {
+    config.alerts.sunny.maxCloud = Number(env.WEATHER_SUNNY_MAX_CLOUD);
   }
 
   return normalizeConfig(config, base);

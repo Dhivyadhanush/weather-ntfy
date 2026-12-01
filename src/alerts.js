@@ -16,15 +16,17 @@ export function evaluateAlerts(weather, config) {
   const windGust = current.windGust ?? current.windSpeed ?? 0;
   const out = [];
 
-  if (alerts.rain.enabled && rainChance >= alerts.rain.threshold) {
-    const mm = window.totalPrecipitation;
+  const expectedMm = Math.max(window.totalPrecipitation ?? 0, current.precipitation ?? 0);
+  const minMm = alerts.rain.minMm ?? 0;
+
+  if (alerts.rain.enabled && rainChance >= alerts.rain.threshold && expectedMm >= minMm) {
     out.push({
       id: 'rain',
       emoji: '🌧️',
       tag: 'umbrella',
       priority: 4,
       title: "I guess it's raining",
-      detail: `${Math.round(rainChance)}% chance in the next 3 hours${mm > 0 ? ` · about ${mm} mm` : ''}. The sky means business — grab an umbrella.`,
+      detail: `${Math.round(rainChance)}% chance in the next 3 hours${expectedMm > 0 ? ` · about ${expectedMm} mm` : ''}. The sky means business — grab an umbrella.`,
     });
   }
 
@@ -50,7 +52,8 @@ export function evaluateAlerts(weather, config) {
     });
   }
 
-  const clearSkies = (current.cloudCover ?? 100) <= 20 && rainChance < 20 && !raining && !snowy;
+  const sunnyMaxCloud = alerts.sunny.maxCloud ?? 20;
+  const clearSkies = (current.cloudCover ?? 100) <= sunnyMaxCloud && rainChance < 20 && !raining && !snowy;
   if (alerts.sunny.enabled && current.isDay && clearSkies) {
     out.push({
       id: 'sunny',

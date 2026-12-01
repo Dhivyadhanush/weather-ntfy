@@ -40,9 +40,9 @@ Open-Meteo:
 
 | Rule | Fires when |
 | --- | --- |
-| 🌧️ Rain | max rain probability in the next 3h ≥ threshold (default 80%), or it is raining now |
+| 🌧️ Rain | max rain probability in the next 3h ≥ threshold (default 80%) **and** expected rain ≥ `minMm` (0 = probability only), or it is raining now |
 | 💨 Wind | current gusts ≥ your limit (default 40 km/h) |
-| ☀️ Sunny | daytime, cloud cover ≤ 20%, rain chance < 20% |
+| ☀️ Sunny | daytime, cloud cover ≤ your limit (default 20%), rain chance < 20% |
 | ☁️ Overcast | cloud cover ≥ 75% and not raining/snowing |
 | ❄️ Snow | snow code in the current conditions or snowfall > 0 |
 | 🥵 Heat | temperature ≥ your limit |
@@ -91,13 +91,15 @@ dashboard is the source of truth.
 | `WEATHER_INTERVAL_MINUTES` | `5` | How often to check. |
 | `WEATHER_COOLDOWN_HOURS` | `24` | Per-condition cooldown; `0` means notify on every check. |
 | `WEATHER_RAIN_THRESHOLD` | `80` | Rain probability threshold, 1–100. |
+| `WEATHER_RAIN_MIN_MM` | `0` | Minimum expected rain in mm; `0` = probability only. |
+| `WEATHER_SUNNY_MAX_CLOUD` | `20` | Maximum cloud cover % for a sunny alert. |
 | `DASHBOARD_USER` / `DASHBOARD_PASS` | empty | Set both to require HTTP basic auth on the dashboard/API. |
 | `WEATHER_API_TOKEN` | empty | Enables `POST /api/location` for iPhone Shortcuts/scripts. |
 | `HOST` | `127.0.0.1` | Listen address. Container images set `0.0.0.0`. |
 | `PORT` | `4321` | Listen port. |
 | `DATA_DIR` | `./data` | Where config/state/logs are stored. |
 
-### Frequent rain/heat mode
+### Frequent rain/sunny mode
 
 To check every **3 hours** and send an update on **every** check while rain/heat
 conditions persist:
@@ -106,11 +108,13 @@ conditions persist:
 WEATHER_INTERVAL_MINUTES=180
 WEATHER_COOLDOWN_HOURS=0
 WEATHER_RAIN_THRESHOLD=80
+WEATHER_RAIN_MIN_MM=2
 ```
 
-Then in the dashboard enable **Rain** and **Heat** (35°C default) and turn off the
-rules you don't care about. With `cooldownHours: 0`, the rain/heat alert repeats every
-check instead of waiting 24 hours.
+Then in the dashboard enable **Rain** and **Sunny** (20% cloud default) and turn off
+the rules you don't care about. With `cooldownHours: 0`, rain/sunny alerts repeat
+every check instead of waiting 24 hours. Rain also needs at least
+`WEATHER_RAIN_MIN_MM` mm expected; `0` restores probability-only alerts.
 
 ## ntfy setup
 

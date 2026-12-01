@@ -603,6 +603,8 @@ input::placeholder {
 .rule-field {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 5px;
   font-size: 11.5px;
   color: var(--faint);

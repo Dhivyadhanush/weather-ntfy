@@ -17,6 +17,7 @@ function makeConfig(overrides = {}) {
 function makeWeather(
   { code = 0, precipitation = 0, temp = 24, cloud = 0, gust = 12, isDay = true, snowfall = 0 } = {},
   probabilities = [0, 0, 0],
+  windowOverrides = {},
 ) {
   return {
     current: {
@@ -43,7 +44,7 @@ function makeWeather(
         precipitation: 0,
       })),
       maxProbability: Math.max(...probabilities),
-      totalPrecipitation: 0,
+      totalPrecipitation: windowOverrides.totalPrecipitation ?? 0,
     },
   };
 }
@@ -68,6 +69,51 @@ test('active rain counts as 100% even when the hourly forecast is low', () => {
   const config = makeConfig();
   const weather = makeWeather({ code: 61, precipitation: 1.2 }, [5, 10, 5]);
   assert.deepEqual(ids(evaluateAlerts(weather, config)), ['rain']);
+});
+
+test('rain requires the configured minimum amount in mm', () => {
+  const config = makeConfig();
+  config.alerts.rain.minMm = 2;
+
+  assert.deepEqual(
+    ids(evaluateAlerts(makeWeather({}, [90, 90, 90], { totalPrecipitation: 1.9 }), config)),
+    [],
+  );
+  assert.deepEqual(
+    ids(evaluateAlerts(makeWeather({}, [90, 90, 90], { totalPrecipitation: 2 }), config)),
+    ['rain'],
+  );
+});
+
+test('active rain counts current precipitation toward the mm threshold', () => {
+  const config = makeConfig();
+  config.alerts.rain.minMm = 2;
+
+  const heavy = makeWeather(
+    { code: 61, precipitation: 2.4 },
+    [5, 10, 5],
+    { totalPrecipitation: 0 },
+  );
+  assert.deepEqual(ids(evaluateAlerts(heavy, config)), ['rain']);
+
+  const light = makeWeather(
+    { code: 61, precipitation: 0.4 },
+    [5, 10, 5],
+    { totalPrecipitation: 0 },
+  );
+  assert.deepEqual(ids(evaluateAlerts(light, config)), []);
+});
+
+test('sunny uses the configured cloud threshold', () => {
+  const config = makeConfig();
+  config.alerts.sunny.enabled = true;
+  config.alerts.sunny.maxCloud = 20;
+
+  assert.deepEqual(ids(evaluateAlerts(makeWeather({ cloud: 20 }), config)), ['sunny']);
+  assert.deepEqual(ids(evaluateAlerts(makeWeather({ cloud: 21 }), config)), []);
+
+  config.alerts.sunny.maxCloud = 30;
+  assert.deepEqual(ids(evaluateAlerts(makeWeather({ cloud: 30 }), config)), ['sunny']);
 });
 
 test('wind fires at the gust limit', () => {
@@ -163,6 +209,8 @@ test('environment variables seed the first-run config', () => {
     WEATHER_INTERVAL_MINUTES: '10',
     WEATHER_COOLDOWN_HOURS: '12',
     WEATHER_RAIN_THRESHOLD: '70',
+    WEATHER_RAIN_MIN_MM: '2',
+    WEATHER_SUNNY_MAX_CLOUD: '30',
   });
 
   assert.equal(config.ntfy.server, 'http://ntfy:80');
@@ -177,6 +225,8 @@ test('environment variables seed the first-run config', () => {
   assert.equal(config.schedule.intervalMinutes, 10);
   assert.equal(config.schedule.cooldownHours, 12);
   assert.equal(config.alerts.rain.threshold, 70);
+  assert.equal(config.alerts.rain.minMm, 2);
+  assert.equal(config.alerts.sunny.maxCloud, 30);
 });
 
 test('zero cooldown makes every check fresh', () => {

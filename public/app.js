@@ -279,9 +279,11 @@ function renderLastSent() {
 function renderForm(cfg) {
   $('rainEnabled').checked = cfg.alerts.rain.enabled;
   $('rainThreshold').value = cfg.alerts.rain.threshold;
+  $('rainMinMm').value = cfg.alerts.rain.minMm ?? 0;
   $('windEnabled').checked = cfg.alerts.wind.enabled;
   $('windGust').value = cfg.alerts.wind.gustKmh;
   $('sunnyEnabled').checked = cfg.alerts.sunny.enabled;
+  $('sunnyMaxCloud').value = cfg.alerts.sunny.maxCloud ?? 20;
   $('cloudyEnabled').checked = cfg.alerts.cloudy.enabled;
   $('snowEnabled').checked = cfg.alerts.snow.enabled;
   $('heatEnabled').checked = cfg.alerts.heat.enabled;
@@ -330,9 +332,11 @@ function readForm() {
 
   cfg.alerts.rain.enabled = $('rainEnabled').checked;
   cfg.alerts.rain.threshold = Number($('rainThreshold').value);
+  cfg.alerts.rain.minMm = Number($('rainMinMm').value) || 0;
   cfg.alerts.wind.enabled = $('windEnabled').checked;
   cfg.alerts.wind.gustKmh = Number($('windGust').value);
   cfg.alerts.sunny.enabled = $('sunnyEnabled').checked;
+  cfg.alerts.sunny.maxCloud = Number($('sunnyMaxCloud').value);
   cfg.alerts.cloudy.enabled = $('cloudyEnabled').checked;
   cfg.alerts.snow.enabled = $('snowEnabled').checked;
   cfg.alerts.heat.enabled = $('heatEnabled').checked;
